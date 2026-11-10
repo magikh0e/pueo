@@ -1,8 +1,9 @@
 <p align="center">
   <img src="assets/logo-512.png" width="280"
-       alt="The Pueo badge: a neon-green circuit owl in a metallic multi-radio
-            shield, with WiFi/BLE arcs, antennae and sub-GHz, NFC and GPS
-            labels, under a PUEO banner and above a Multi-Radio Field Tool banner.">
+       alt="The Pueo badge: a short-eared owl drawn in glowing green circuit
+            traces, with golden crosshair eyes, on a radar ringed by WiFi,
+            Bluetooth, key fob, NFC and GPS icons, in a riveted metal frame
+            under a PUEO banner and above a Field Tool banner.">
 </p>
 
 # Pueo
