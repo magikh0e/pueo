@@ -272,6 +272,10 @@ one linker override that turned out to be load-bearing.
 
 ## Documentation
 
+The [wiki](https://github.com/magikh0e/pueo/wiki) is a browsable map of these,
+grouped by topic. It links straight back to the files below, which stay the
+source of truth.
+
 | | |
 |---|---|
 | [docs/pueo/user-guide.md](docs/pueo/user-guide.md) | using one: the menus, the card, settings, stealth |
