@@ -146,7 +146,7 @@ const char *nrf_submenu_items[nrf_NUM_SUBMENU_ITEMS] = {
     "MouseJack Inject",
     "Back to Main Menu"};
 
-const int subghz_NUM_SUBMENU_ITEMS = 9;
+const int subghz_NUM_SUBMENU_ITEMS = 10;
 const char *subghz_submenu_items[subghz_NUM_SUBMENU_ITEMS] = {
     "Replay Attack",
     "SubGHz Jammer",
@@ -156,6 +156,7 @@ const char *subghz_submenu_items[subghz_NUM_SUBMENU_ITEMS] = {
     "Import .sub",
     "Export .sub",
     "Freq Analyser",
+    "Bug Detector",
     "Back to Main Menu"};
 
 /* System is the old Tools with Settings and About folded in. They were two
@@ -295,6 +296,7 @@ const unsigned char *subghz_submenu_icons[subghz_NUM_SUBMENU_ITEMS] = {
     bitmap_icon_sdcard,
     bitmap_icon_Floppy_Disk_3,
     bitmap_icon_window_oscillograph,
+    bitmap_icon_Electronics_Bug,
     bitmap_icon_go_back
 };
 
@@ -3240,6 +3242,7 @@ static void launchSubGhzFeature(int idx) {
         case 5: runSubmenuFeature(5, SubImport::setup, SubImport::loop, nullptr, false); break;
         case 6: runSubmenuFeature(6, SubExport::setup, SubExport::loop, nullptr, false); break;
         case 7: runSubmenuFeature(7, FreqScan::setup, FreqScan::loop, nullptr, false); break;
+        case 8: runSubmenuFeature(8, BugDetector::setup, BugDetector::loop, nullptr, false); break;
         default: break;
     }
 }

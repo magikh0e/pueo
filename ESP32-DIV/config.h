@@ -161,6 +161,11 @@ namespace jammingdetector {
   void Loop();
 }
 
+namespace BugDetector {
+  void setup();
+  void loop();
+}
+
 /* ───────────── WiFi namespaces ───────────── */
 namespace PacketMonitor {
   void ptmSetup();

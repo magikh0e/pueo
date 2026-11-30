@@ -21,6 +21,7 @@ const LogAppEntry kLogApps[(int)LogApp::kCount] = {
   {"Packet Monitor", &AppSettings::logPcap},
   {"ESB Sniffer",    &AppSettings::logEsb},
   {"Wardriver",      &AppSettings::logWardrive},
+  {"Bug Detector",   &AppSettings::logBugDet},
 };
 
 static SettingsLoadResult g_lastLoad = SettingsLoadResult::NotAttempted;
@@ -163,6 +164,7 @@ bool settingsLoad() {
   s.logPcap         = doc["logPcap"]         | s.logPcap;
   s.logEsb          = doc["logEsb"]          | s.logEsb;
   s.logWardrive     = doc["logWardrive"]     | s.logWardrive;
+  s.logBugDet       = doc["logBugDet"]       | s.logBugDet;
 
   if (s.autoWifiScan != s.autoBleScan) {
     bool en = (s.autoWifiScan || s.autoBleScan);
@@ -217,6 +219,7 @@ bool settingsSave() {
   doc["logPcap"]         = s.logPcap;
   doc["logEsb"]          = s.logEsb;
   doc["logWardrive"]     = s.logWardrive;
+  doc["logBugDet"]       = s.logBugDet;
 
   JsonObject t = doc.createNestedObject("touch");
   t["xMin"] = s.touchXMin;

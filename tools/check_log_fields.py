@@ -22,10 +22,12 @@ and the packet monitor writes PCAP because that is what Wireshark reads.
 Neither format is this project's to choose, so neither has a JSON spelling to
 disagree with.
 
-And the jam detector is here with nothing to compare. Its CSV never had a
-header: six values a row and nothing naming them. The JSON names them, which
-makes it the one case where the two formats genuinely differ in what they
-carry, so all that can be checked is that the names exist.
+And the jam detector and the bug detector are here with nothing to compare.
+Their CSV never had a header: a handful of values a row and nothing naming
+them. The JSON names them, which makes these the cases where the two formats
+genuinely differ in what they carry, so all that can be checked is that the
+count of names matches the count of columns. The two share subghz.cpp, so each
+is scoped to its own function rather than read off the whole file.
 """
 import os
 import re
@@ -39,10 +41,14 @@ JSON_KEY = re.compile(r'\\"(\w+)\\":')
 
 # (file, what it logs, regex for the CSV field list, or None when it has none)
 LOGGERS = [
-    ("Spotter.cpp", "Surveillance", re.compile(r'println\("((?:\w+,)+\w+)"\)')),
+    ("Spotter.cpp", "Surveillance",
+     re.compile(r'println\("((?:\w+,)+\w+)"\)'), None),
     ("bluetooth.cpp", "ESB sniffer",
-     re.compile(r'println\("# format: ((?:\w+,)+\w+)"\)')),
-    ("subghz.cpp", "jam detector", None),
+     re.compile(r'println\("# format: ((?:\w+,)+\w+)"\)'), None),
+    # Two headerless CSV+JSON loggers now share subghz.cpp, so each is scoped
+    # to its own function rather than read across the whole file.
+    ("subghz.cpp", "jam detector", None, "static void logEvent("),
+    ("subghz.cpp", "bug detector", None, "static void logDetection("),
 ]
 
 # A CSV row written straight out of a printf, for the logger with no header.
@@ -58,13 +64,30 @@ def json_fields(src):
     return out
 
 
+def region_slice(src, marker):
+    """The body of the function beginning at `marker`, up to the next line that
+    is a lone closing brace. Keeps one file's two loggers from reading each
+    other's fields."""
+    i = src.find(marker)
+    if i < 0:
+        return None
+    end = src.find("\n}\n", i)
+    return src[i:end] if end >= 0 else src[i:]
+
+
 def main():
     problems = []
     checked = 0
 
-    for name, what, csv_re in LOGGERS:
+    for name, what, csv_re, region in LOGGERS:
         path = os.path.join(SKETCH, name)
         src = open(path, encoding="utf-8").read()
+        if region is not None:
+            src = region_slice(src, region)
+            if src is None:
+                problems.append("%s (%s): could not find %s to scope to"
+                                % (name, what, region))
+                continue
         jf = json_fields(src)
 
         if not jf:

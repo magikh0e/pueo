@@ -31,7 +31,7 @@ struct AppSettings {
   /* Whether features may write their own log files.
    *
    * logToSd is the master: off means the card is left alone by every one of
-   * them. The five below are per feature, and a feature logs only when both
+   * them. The six below are per feature, and a feature logs only when both
    * say yes. All on by default, because that is what every release so far
    * has done and a setting that silently turns off something you already
    * rely on is worse than no setting.
@@ -49,6 +49,7 @@ struct AppSettings {
   bool     logPcap        = true;
   bool     logEsb         = true;
   bool     logWardrive    = true;
+  bool     logBugDet      = true;
 
   /* Write log rows as JSON, one object per line, instead of CSV.
    *
@@ -93,6 +94,7 @@ enum class LogApp : uint8_t {
   PacketMonitor,
   EsbSniffer,
   Wardriver,
+  BugDetector,
   kCount
 };
 

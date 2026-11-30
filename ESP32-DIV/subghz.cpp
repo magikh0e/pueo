@@ -5420,3 +5420,335 @@ void loop() {
 }
 
 }  // namespace FreqScan
+
+namespace BugDetector {
+
+/* Hunting a transmitter that stays on, which is what a wired-in bug or a live
+ * microphone is and a key fob is not.
+ *
+ * FreqScan already sweeps the list and shows where the energy is, so this does
+ * not sweep differently. What it adds is the one thing a spectrum view cannot
+ * tell you by eye at this scroll rate: a clock on each frequency. A burst comes
+ * and goes; a bug holds a carrier. Hold above the threshold for long enough and
+ * the row is called, not just lit.
+ *
+ * Receive only: tune, read RSSI, time it. Nothing to refuse under Stealth,
+ * except the log file, which obeys the SD-logging switch like every other. */
+
+constexpr int      kSettleUs   = 1200;   // after a retune, before the first read
+constexpr int      kSamples    = 2;      // per frequency per sweep, averaged
+constexpr int      kThreshHigh = -65;    // dBm, the bands at/above 350 MHz
+constexpr int      kThreshLow  = -70;    // dBm, the noisier sub-350 MHz bands
+constexpr uint32_t kSustainMs  = 3000;   // held this long above = a bug, not a burst
+constexpr int      kRssiFloor  = -110;   // bar empty at or below
+constexpr int      kRssiCeil   = -20;    // bar full at or above
+constexpr uint32_t kBlinkMs    = 400;
+
+int8_t   s_rssi[kSubghzFreqCount];
+uint32_t s_aboveSince[kSubghzFreqCount];   // when it first crossed up, 0 if below
+bool     s_bug[kSubghzFreqCount];          // held past kSustainMs
+int8_t   s_peak[kSubghzFreqCount];         // peak while above, for the log + overlay
+bool     s_logged[kSubghzFreqCount];       // a row written for this episode already
+bool     s_listMode = false;
+bool     s_needFull = true;
+uint8_t  s_alertIdx = 0xFF;                // strongest row currently called, for the overlay
+bool     s_blinkOn = false;
+uint32_t s_lastBlinkMs = 0;
+
+static int threshFor(size_t i) {
+  /* The low bands sit on a higher noise floor here, so a flat -65 would cry
+   * bug at the band's own hum. Same split FreqScan's neighbours use. */
+  return subghz_frequency_list[i] < 350000000UL ? kThreshLow : kThreshHigh;
+}
+
+static uint16_t stateColor(size_t i) {
+  if (s_bug[i])            return TFT_RED;     // held: a bug
+  if (s_aboveSince[i] != 0) return UI_WARN;    // up, but not long enough yet
+  return UI_OK;                                // quiet
+}
+
+static void reset() {
+  for (size_t i = 0; i < kSubghzFreqCount; i++) {
+    s_rssi[i]       = (int8_t)kRssiFloor;
+    s_aboveSince[i] = 0;
+    s_bug[i]        = false;
+    s_peak[i]       = (int8_t)kRssiFloor;
+    s_logged[i]     = false;
+  }
+  s_alertIdx = 0xFF;
+  s_needFull = true;
+}
+
+/* --- logging, the same SPI-bus hand-off jammingdetector uses ---
+ *
+ * The CC1101 and the card share the bus. To touch the card the radio has to
+ * let go of it, so CS is parked high, the card is brought back, the row is
+ * appended, and the radio is re-initialised before the next read. A detection
+ * is a rare, latched event, so paying this once per episode is cheap. */
+static bool mountSD() {
+#if defined(CC1101_CS)
+  pinMode(CC1101_CS, OUTPUT);
+  digitalWrite(CC1101_CS, HIGH);
+#endif
+  restoreSdAfterSharedSpi();
+  return isSDCardAvailable();
+}
+
+static void radioResumeRx() {
+  ELECHOUSE_cc1101.setSpiPin(CC1101_SCK, CC1101_MISO, CC1101_MOSI, CC1101_CS);
+  ELECHOUSE_cc1101.Init();
+  ELECHOUSE_cc1101.setModulation(2);
+  ELECHOUSE_cc1101.setGDO(CC1101_GDO0, CC1101_GDO2);
+  ELECHOUSE_cc1101.SetRx();
+}
+
+static void logDetection(size_t i, uint32_t durMs) {
+  /* Both switches, like every other site: the master and this feature's own.
+   * check_settings.py is what makes sure this line names the right one. */
+  if (!sdLoggingAllowed(LogApp::BugDetector)) return;
+  if (!mountSD())           { radioResumeRx(); return; }
+  if (!sdEnsureDir(LOG_DIR)) { radioResumeRx(); return; }
+
+  const bool   json = settings().logJson;
+  const double mhz  = subghz_frequency_list[i] / 1000000.0;
+  File f = SD.open(json ? LOG_DIR "/bugdetect.jsonl" : LOG_DIR "/bugdetect.csv",
+                   FILE_APPEND);
+  if (f) {
+    if (json) {
+      f.printf("{\"ms\":%lu,\"freq_mhz\":%.3f,\"event\":\"BUG\","
+               "\"peak_dbm\":%d,\"dur_ms\":%lu}\n",
+               (unsigned long)millis(), mhz, (int)s_peak[i],
+               (unsigned long)durMs);
+    } else {
+      f.printf("%lu,%.3f,BUG,%d,%lu\n",
+               (unsigned long)millis(), mhz, (int)s_peak[i],
+               (unsigned long)durMs);
+    }
+    f.close();
+  }
+  radioResumeRx();
+}
+
+static void sweep() {
+  const uint32_t now = millis();
+  uint8_t strongestBug = 0xFF;
+  int     strongestDbm = -127;
+
+  for (size_t i = 0; i < kSubghzFreqCount; i++) {
+    ELECHOUSE_cc1101.setSidle();
+    ELECHOUSE_cc1101.setMHZ(subghz_frequency_list[i] / 1000000.0);
+    ELECHOUSE_cc1101.SetRx();
+    delayMicroseconds(kSettleUs);
+
+    long sum = 0;
+    for (int n = 0; n < kSamples; n++) {
+      sum += ELECHOUSE_cc1101.getRssi();
+      delayMicroseconds(150);
+    }
+    int dbm = (int)(sum / kSamples);
+    if (dbm < kRssiFloor) dbm = kRssiFloor;
+    if (dbm > kRssiCeil)  dbm = kRssiCeil;
+    s_rssi[i] = (int8_t)dbm;
+
+    if (dbm >= threshFor(i)) {
+      if (s_aboveSince[i] == 0) {
+        s_aboveSince[i] = now;
+        s_peak[i] = (int8_t)dbm;
+      } else if (dbm > s_peak[i]) {
+        s_peak[i] = (int8_t)dbm;
+      }
+      const uint32_t dur = now - s_aboveSince[i];
+      if (dur >= kSustainMs) {
+        s_bug[i] = true;
+        if (!s_logged[i]) { logDetection(i, dur); s_logged[i] = true; }
+      }
+    } else {
+      /* Dropped below: the carrier is gone, so the clock, the call and the
+       * once-per-episode log guard all reset. A new hold starts a new row. */
+      s_aboveSince[i] = 0;
+      s_bug[i]        = false;
+      s_logged[i]     = false;
+    }
+
+    if (s_bug[i] && s_peak[i] > strongestDbm) {
+      strongestDbm = s_peak[i];
+      strongestBug = (uint8_t)i;
+    }
+  }
+  s_alertIdx = strongestBug;
+}
+
+static int barWidthFor(int dbm, int fullW) {
+  if (dbm <= kRssiFloor) return 0;
+  if (dbm >= kRssiCeil)  return fullW;
+  return ((dbm - kRssiFloor) * fullW) / (kRssiCeil - kRssiFloor);
+}
+
+static int rowHeight(int top, int bottom) {
+  const int avail = bottom - top - 14;   // 14 leaves the footer a row
+  if (avail <= 0) return 11;
+  int h = avail / (int)kSubghzFreqCount;
+  if (h < 11) h = 11;
+  if (h > 20) h = 20;
+  return h;
+}
+
+static void drawBanner(int top) {
+  /* One flashing line over the list when a row is held, naming it. The blink
+   * is time-based, not per-sweep, so it reads as an alert and not as the
+   * display struggling. */
+  if (s_alertIdx == 0xFF) return;
+  const uint16_t bg = s_blinkOn ? TFT_RED : TFT_BLACK;
+  const uint16_t fg = s_blinkOn ? TFT_BLACK : TFT_RED;
+  tft.fillRect(0, top - 11, PUEO_SCREEN_W, 11, bg);
+  tft.setTextFont(1);
+  tft.setTextSize(1);
+  tft.setTextColor(fg, bg);
+  tft.setCursor(6, top - 10);
+  tft.printf("BUG  %.2f MHz  %d dBm",
+             subghz_frequency_list[s_alertIdx] / 1000000.0,
+             (int)s_peak[s_alertIdx]);
+}
+
+static void drawBars(int top, int bottom) {
+  const int rowH  = rowHeight(top, bottom);
+  const int labelX = 6;
+  const int barX   = 62;
+  const int dbmX   = PUEO_SCREEN_W - 40;
+  const int fullW  = dbmX - barX - 8;
+
+  tft.setTextFont(1);
+  tft.setTextSize(1);
+  for (size_t i = 0; i < kSubghzFreqCount; i++) {
+    const int y = top + (int)i * rowH;
+    if (y + rowH > bottom) break;
+    const uint16_t col = stateColor(i);
+    const int barY  = y + (rowH - 8) / 2;
+    const int w     = barWidthFor(s_rssi[i], fullW);
+
+    tft.setTextColor(col, TFT_BLACK);
+    tft.setCursor(labelX, barY);
+    tft.printf("%7.2f", subghz_frequency_list[i] / 1000000.0);
+
+    if (w > 0) tft.fillRect(barX, barY, w, 8, col);
+    if (w < fullW) tft.fillRect(barX + w, barY - 1, fullW - w, 10, TFT_BLACK);
+
+    tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
+    tft.setCursor(dbmX, barY);
+    tft.printf("%4d", (int)s_rssi[i]);
+  }
+}
+
+static void drawList(int top, int bottom) {
+  const int rowH = rowHeight(top, bottom);
+  tft.setTextFont(1);
+  tft.setTextSize(1);
+  for (size_t i = 0; i < kSubghzFreqCount; i++) {
+    const int y = top + (int)i * rowH;
+    if (y + rowH > bottom) break;
+    const char* tag = s_bug[i] ? "BUG " : (s_aboveSince[i] ? "sig " : "clear");
+    tft.fillRect(0, y, PUEO_SCREEN_W, rowH, TFT_BLACK);
+    tft.setTextColor(stateColor(i), TFT_BLACK);
+    tft.setCursor(6, y + (rowH - 8) / 2);
+    tft.printf("%7.2f  %-5s  %4d dBm", subghz_frequency_list[i] / 1000000.0,
+               tag, (int)s_rssi[i]);
+  }
+}
+
+static void draw() {
+  const int top    = 30 + replayat::yshift;
+  const int bottom = subghzContentBottom();
+
+  if (s_needFull) {
+    subghzClearBody(TFT_BLACK);
+    s_needFull = false;
+    tft.setTextFont(1);
+    tft.setTextSize(1);
+    tft.setTextColor(UI_TEXT, TFT_BLACK);
+    tft.setCursor(6, top - 22);
+    tft.print("Bug Detector");
+    tft.setTextColor(UI_DIM_TEXT, TFT_BLACK);
+    tft.setCursor(150, top - 22);
+    tft.print(s_listMode ? "list" : "bars");
+  }
+
+  if (s_listMode) drawList(top, bottom);
+  else            drawBars(top, bottom);
+  drawBanner(top);
+}
+
+static void handleNavButtons() {
+  if (!featureHasTouchNavBar()) return;
+
+  if (isTouchNavButtonPressedEdge(BTN_SELECT)) {
+    feature_exit_requested = true;
+    return;
+  }
+  if (isTouchNavButtonPressedEdge(BTN_UP)) {
+    s_listMode = false;
+    s_needFull = true;
+    subghzWaitNavRelease(BTN_UP);
+  }
+  if (isTouchNavButtonPressedEdge(BTN_DOWN)) {
+    s_listMode = true;
+    s_needFull = true;
+    subghzWaitNavRelease(BTN_DOWN);
+  }
+  if (isTouchNavButtonPressedEdge(BTN_RIGHT)) {
+    reset();
+    subghzWaitNavRelease(BTN_RIGHT);
+  }
+}
+
+void setup() {
+  if (!cc1101Ready("Bug Detector")) return;
+
+  setTouchButtonInputEnabled(true);
+  /* Slots are positional: (left, down, center, up, right). */
+  setTouchNavLabels(nullptr, "List", "Exit", "Bars", "Reset");
+
+  reclaimSharedSpiBus();
+  SpiBus::claim(SpiBus::Dev::Cc1101);
+
+  ELECHOUSE_cc1101.setSpiPin(CC1101_SCK, CC1101_MISO, CC1101_MOSI, CC1101_CS);
+  ELECHOUSE_cc1101.Init();
+  ELECHOUSE_cc1101.setModulation(2);
+  ELECHOUSE_cc1101.setGDO(CC1101_GDO0, CC1101_GDO2);
+  ELECHOUSE_cc1101.SetRx();
+
+  reset();
+  s_listMode = false;
+  s_lastBlinkMs = millis();
+
+  subghzClearBody(TFT_BLACK);
+  setupTouchscreen();
+  float v = readBatteryVoltage();
+  drawStatusBar(v, true);
+  replayat::uiDrawn = false;
+  replayat::runUI();
+  subghzRedrawNavChrome();
+}
+
+void loop() {
+  if (feature_active && (feature_exit_requested || featureExitButtonPressed())) {
+    feature_exit_requested = true;
+    return;
+  }
+
+  maintainTouchNavBar();
+  replayat::runUI();
+  handleNavButtons();
+
+  const uint32_t now = millis();
+  if (now - s_lastBlinkMs >= kBlinkMs) {
+    s_blinkOn = !s_blinkOn;
+    s_lastBlinkMs = now;
+  }
+
+  sweep();
+  draw();
+  subghzRedrawNavChrome();
+  delay(10);
+}
+
+}  // namespace BugDetector
