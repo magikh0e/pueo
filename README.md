@@ -318,7 +318,8 @@ Mostly the parts that decide whether the hardware works at all:
 - **`SpiBus.{h,cpp}`**: a single owner for the VSPI bus the display, SD card
   and all three radios share
 - **`wifi.cpp`**: removed an out-of-bounds write present in both deauth
-  frame builders
+  frame builders; merged upstream as
+  [#277](https://github.com/cifertech/ESP32-DIV/pull/277)
 - **CC1101 driver**: vendored; `SpiEnd()` no longer calls `SPI.end()` after
   every register access, which was tearing the peripheral out from under
   touch and the SD card
@@ -326,8 +327,11 @@ Mostly the parts that decide whether the hardware works at all:
   underlying issues fixed rather than silenced
 
 And the ones that were giving wrong answers rather than crashing. Where a
-fix applies to upstream too it has been sent back, and the pull request is
-linked; the rest are CYD-specific or were already covered there.
+fix applies to upstream too it has been sent back and the pull request is
+linked; the rest are CYD-specific or were already covered there. All six
+pull requests linked in this section were merged into upstream's `dev`
+branch on 2026-11-29, and reach its releases when `dev` is next merged to
+`main`.
 
 - **GPS**: NMEA sentences are checked against their own checksum before
   anything parses them. `stripChecksum()` truncated at the `*` and threw the
@@ -342,24 +346,28 @@ linked; the rest are CYD-specific or were already covered there.
   look like a version once. Before this the sub-GHz tools started against a
   radio that was not there and hung. All five features that use the radio go
   through the guard: Replay Attack, Sub-GHz Jammer, Sub-GHz Brute, Jamming
-  Detector and Saved Profiles. Sent upstream as
+  Detector and Saved Profiles. Merged upstream as
   [#257](https://github.com/cifertech/ESP32-DIV/pull/257).
 - **Scratch AP**: the interface the WiFi tools raise to push raw frames had
   a fixed WPA2 passphrase written into the source, so every unit running
   this brought up a visible network with a published key. It is hidden and
-  open now and carries no key at all. Sent upstream as
+  open now and carries no key at all. Merged upstream as
   [#258](https://github.com/cifertech/ESP32-DIV/pull/258).
 - **BLE spoofers**: the random MAC each round generated was never applied
   to the adapter, so Sour Apple and the spoofer transmitted from the same
   address every time. Not sent: upstream already had a patch for it.
 - **Sub-GHz jammer**, leaving the jammer while it was running did not stop
   it transmitting. `jammingRunning` was only ever cleared by the toggle, so
-  backing out of the feature left the radio keyed. Sent upstream as
+  backing out of the feature left the radio keyed. Merged upstream as
   [#255](https://github.com/cifertech/ESP32-DIV/pull/255).
+- **Packet Monitor**: leaving it did not stop the capture. The radio stayed
+  in promiscuous mode with the callback installed and the pcap on the card
+  still open, so the next feature started on a receiver set up by this one.
+  Merged upstream as [#276](https://github.com/cifertech/ESP32-DIV/pull/276).
 - **Menu tables**: a checker that the parallel label and icon arrays are
   fully initialised. They are walked by the same index, so a short icon
   table is a null pointer dereference at a menu position nobody visits in
-  testing. Sent upstream as [#256](https://github.com/cifertech/ESP32-DIV/pull/256).
+  testing. Merged upstream as [#256](https://github.com/cifertech/ESP32-DIV/pull/256).
 
 ## License
 
