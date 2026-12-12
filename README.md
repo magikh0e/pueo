@@ -15,6 +15,9 @@
 an NRF24L01+PA+LNA for 2.4 GHz, a PN532 for NFC and an ATGM336H for GPS, in
 a printed enclosure zoned to keep the radios apart.
 
+The project site is **[pueo.magikh0e.pl](https://pueo.magikh0e.pl)**. It
+has the hardware and firmware write-ups, and the downloads with their digests.
+
 <p align="center">
   <img src="docs/img/pueo-assembled.webp" width="420"
        alt="The assembled Pueo: a purple 3D-printed case with a 3.5 inch screen
