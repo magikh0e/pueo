@@ -413,7 +413,25 @@ static uint32_t s_addrRotateMs = 0;
 int scanTime = 5;
 int deviceType = 1;
 int delaySeconds = 1;
-int advType = 1;
+
+/* Advertising type: the two PDU types a broadcast can use.
+ *
+ * Upstream offered IND, DIRECT HIGH, SCAN, NONCONN and DIRECT LOW, and none
+ * of them reached the advertiser: the value only picked a label. IND and the
+ * two directed types are connectable, which this feature must not be (see
+ * check_adv_nonconn.py), and a directed advertisement needs a peer address
+ * there is no sensible way to choose. What is left is real:
+ *
+ *   SCAN     ADV_SCAN_IND: non-connectable, answers scan requests. What the
+ *            spoofer sent before this selector did anything, so the default.
+ *   NONCONN  ADV_NONCONN_IND: non-connectable, ignores scan requests.
+ *
+ * NimBLE picks between them from the scan response flag once conn_mode is
+ * NON. The payload is custom advertisement data, so the scan response
+ * carries no device name either way. */
+static constexpr int kAdvScan = 1;
+static constexpr int kAdvNonConn = 2;
+int advType = kAdvScan;
 int attack_state = 1;
 int device_choice = 0;
 int device_index = 0;
@@ -759,14 +777,7 @@ static const char* spooferDeviceLabel(int type) {
 }
 
 static const char* spooferAdvLabel(int type) {
-  switch (type) {
-    case 1: return "IND";
-    case 2: return "DIRECT HIGH";
-    case 3: return "SCAN";
-    case 4: return "NONCONN";
-    case 5: return "DIRECT LOW";
-    default: return "IND";
-  }
+  return (type == kAdvNonConn) ? "NONCONN" : "SCAN";
 }
 
 static String spooferFitText(const char* text, int maxWidth) {
@@ -1113,20 +1124,33 @@ void changeDeviceTypePrev() {
   updateSpoofer();
 }
 
+/* Apply advType to the advertiser. While advertising that means stop, set,
+ * start: the PDU type is fixed when advertising begins. */
+static void applyAdvType() {
+  if (!pAdvertising) {
+    return;
+  }
+  const bool running = isAdvertising;
+  if (running) {
+    pAdvertising->stop();
+  }
+  pAdvertising->setScanResponse(advType == kAdvScan);
+  if (running) {
+    pAdvertising->setAdvertisementType(BLE_GAP_CONN_MODE_NON);
+    pAdvertising->start();
+  }
+}
+
+/* Two values, so next and previous are the same step. */
 void changeAdvTypeNext() {
-  advType++;
-  if (advType > 5) advType = 1;
-  Serial.println("Advertising Type Next: " + String(advType));
-  setAdvertisingData();
+  advType = (advType == kAdvScan) ? kAdvNonConn : kAdvScan;
+  Serial.println("Advertising Type: " + String(spooferAdvLabel(advType)));
+  applyAdvType();
   updateSpoofer();
 }
 
 void changeAdvTypePrev() {
-  advType--;
-  if (advType < 1) advType = 5;
-  Serial.println("Advertising Type Prev: " + String(advType));
-  setAdvertisingData();
-  updateSpoofer();
+  changeAdvTypeNext();
 }
 
 void toggleAdvertising() {
@@ -1158,10 +1182,11 @@ void toggleAdvertising() {
        * somebody else's payload. A phone answered the part it understood and
        * asked to pair. There is nothing here to connect to. */
       pAdvertising->setAdvertisementType(BLE_GAP_CONN_MODE_NON);
+      pAdvertising->setScanResponse(advType == kAdvScan);
       pAdvertising->start();
 
       Printspoofer("[+] Device Type: " + String(deviceType), TFT_WHITE, false);
-      Printspoofer("[+] Advertising Type: " + String(advType), TFT_WHITE, false);
+      Printspoofer("[+] Advertising Type: " + String(spooferAdvLabel(advType)), TFT_WHITE, false);
       Printspoofer("[!] Advertising started", TFT_YELLOW, false);
     }
 
@@ -1355,6 +1380,12 @@ void exit() {
   if (isAdvertising && pAdvertising) {
     pAdvertising->stop();
     isAdvertising = false;
+  }
+  /* The advertiser is NimBLE's singleton, shared with Sour Apple, AirTag
+   * Spoofer and the Ducky. Put the scan response flag back to NimBLE's
+   * default so NONCONN chosen here does not follow them. */
+  if (pAdvertising) {
+    pAdvertising->setScanResponse(true);
   }
 }
 }

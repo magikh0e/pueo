@@ -121,6 +121,16 @@ All three advertise at a 20 ms interval (`setMinInterval(0x20)`), which is
 the floor. That is deliberate for this kind of thing and is also what makes
 them conspicuous to anything watching the band.
 
+`BLE Spoofer`'s **Adv Type** row has two settings, and both reach the radio.
+`SCAN` sends `ADV_SCAN_IND`, which answers scan requests and is what it sent
+before the row did anything, so it is the default. `NONCONN` sends
+`ADV_NONCONN_IND`, which ignores them. Changing it while advertising restarts
+the advertisement with the new type. Upstream's row offered IND, DIRECT HIGH,
+SCAN, NONCONN and DIRECT LOW, and none of them was passed to the advertiser.
+IND and the two directed types are connectable, which a broadcast must not
+be, and a directed advertisement needs a peer address there is no sensible
+way to choose, so those three are gone.
+
 What none of these have been checked against is a phone. The packets are
 built from the byte layouts each platform documents, so what is verified is
 that the bytes go out in the right order, not that the popup appears.
