@@ -164,8 +164,13 @@ use the CC1101.
 
 ### Detect
 
-**Surveillance** and **Drone Detector**. Both are passive. Drone Detector
-watches for the Remote ID broadcasts drones are required to send.
+**Surveillance**, **Drone Detector** and **Drone Link**. All three are
+passive. Drone Detector watches for the Remote ID broadcasts drones are
+required to send. Drone Link watches for the other thing a consumer drone
+puts on the air: the Wi-Fi link between the aircraft and its controller. It
+recognises that link by the maker of the radio and the name of the AP, and
+notes when a controller is associated. It only listens. See
+[drone-link.md](drone-link.md).
 
 #### What Surveillance is looking at
 

@@ -9,6 +9,7 @@
 #include "config.h"
 #include "FastPairScan.h"
 #include "DroneScan.h"
+#include "DroneLink.h"
 #include "Spotter.h"
 #include "ApTracker.h"
 #include "FileServer.h"
@@ -184,11 +185,12 @@ const char *tools_submenu_items[tools_NUM_SUBMENU_ITEMS] = {
  * was standing in for, and what is left here is the pair that belong
  * together. Surveillance and the drone detector are also what this fork is
  * for, and they were two taps in behind a label that said nothing. */
-const int other_NUM_SUBMENU_ITEMS = 3;
+const int other_NUM_SUBMENU_ITEMS = 4;
 static constexpr int OTHER_GRID_COLS = 2;
 const char *other_submenu_items[other_NUM_SUBMENU_ITEMS] = {
     "Surveillance",
     "Drone Detector",
+    "Drone Link",
     "Main Menu"};
 
 const int rfid_NUM_SUBMENU_ITEMS = 9;
@@ -3765,6 +3767,9 @@ static void launchDetectFeature(int idx) {
     } else if (idx == 1) {
         runDetectFeature(DroneScan::setup, DroneScan::loop,
                          DroneScan::exit);
+    } else if (idx == 2) {
+        runDetectFeature(DroneLink::setup, DroneLink::loop,
+                         DroneLink::exit);
     }
 }
 
