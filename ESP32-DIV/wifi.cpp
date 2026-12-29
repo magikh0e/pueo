@@ -833,7 +833,7 @@ void setChannel(int newChannel) {
   preferences.end();
 
   esp_wifi_set_promiscuous(false);
-  esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+  wifiSetChannel(ch);
   setPromiscFilter(WIFI_PROMIS_FILTER_MASK_ALL);
   esp_wifi_set_promiscuous_rx_cb(&wifi_promiscuous);
   esp_wifi_set_promiscuous(true);
@@ -1079,7 +1079,7 @@ void ptmLoop() {
   }
   updateStatusBar();
 
-  esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+  wifiSetChannel(ch);
 
   setPromiscFilter(WIFI_PROMIS_FILTER_MASK_ALL);
   esp_wifi_set_promiscuous_rx_cb(&wifi_promiscuous);
@@ -1504,7 +1504,7 @@ void spammer() {
     return;
   }
 
-  esp_wifi_set_channel(spamchannel, WIFI_SECOND_CHAN_NONE);
+  wifiSetChannel(spamchannel);
   // Burst a few copies so scanners catch each SSID reliably.
   for (int n = 0; n < 3; n++) {
     (void)esp_wifi_80211_tx(WIFI_IF_AP, s_beaconPkt, len, false);
@@ -1565,7 +1565,7 @@ void beaconSpam() {
     uint8_t floodIdx = 0;
     while (true) {
         channel = (uint8_t)random(1, kMaxChannel + 1);
-        esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
+        wifiSetChannel(channel);
 
         const char* ssid = spamSsidAt(floodIdx % spamSsidCount());
         floodIdx++;
@@ -3418,7 +3418,7 @@ static void cpStopDeauth() {
 static void cpSendDeauthFrame() {
   if (!cp_deauth_active) return;
 
-  esp_wifi_set_channel(cp_target_channel, WIFI_SECOND_CHAN_NONE);
+  wifiSetChannel(cp_target_channel);
 
   memcpy(cp_deauth_frame, cp_deauth_frame_default, 26);
   memcpy(&cp_deauth_frame[10], cp_target_ap.bssid, 6);
@@ -4649,7 +4649,7 @@ void wsl_bypasser_send_raw_frame(const uint8_t *frame_buffer, int size) {
 }
 
 void wsl_bypasser_send_deauth_frame(const wifi_ap_record_t *ap_record, uint8_t chan) {
-    esp_wifi_set_channel(chan, WIFI_SECOND_CHAN_NONE);
+    wifiSetChannel(chan);
     memcpy(deauth_frame, deauth_frame_default, sizeof(deauth_frame_default));
     memcpy(&deauth_frame[10], ap_record->bssid, 6);
     memcpy(&deauth_frame[16], ap_record->bssid, 6);
@@ -5347,7 +5347,7 @@ static void sendProbeFrame() {
     uint8_t srcMac[6];
     makeRandomMac(srcMac);
 
-    esp_wifi_set_channel(selectedChannel, WIFI_SECOND_CHAN_NONE);
+    wifiSetChannel(selectedChannel);
     uint16_t frame_len = buildProbeFrame(&selectedAp, selectedChannel, srcMac);
 
     esp_err_t res = esp_wifi_80211_tx(WIFI_IF_AP, probe_frame, frame_len, false);
@@ -6167,7 +6167,7 @@ static void sendForceDeauth(const uint8_t* bssid, uint8_t channel) {
   if (channel < 1 || channel > 14) {
     channel = 1;
   }
-  esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
+  wifiSetChannel(channel);
 
   // AP -> stations (broadcast)
   memcpy(s_deauthFrame, s_deauthTemplate, sizeof(s_deauthFrame));
@@ -6230,7 +6230,7 @@ static void startListening(bool withForce) {
   ap_config.ap.channel = ch;
   esp_wifi_set_config(WIFI_IF_AP, &ap_config);
   esp_wifi_start();
-  esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+  wifiSetChannel(ch);
 
   setPromiscFilter(WIFI_PROMIS_FILTER_MASK_MGMT);
   esp_wifi_set_promiscuous_rx_cb(snifferCallback);
@@ -6926,7 +6926,7 @@ static void hopChannelsIfNeeded() {
   if (ch < 1 || ch > 14) {
     ch = 1;
   }
-  esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+  wifiSetChannel(ch);
 }
 
 static void teardown() {
@@ -8915,7 +8915,7 @@ static void sendNextBeacon() {
   if (len == 0) {
     return;
   }
-  esp_wifi_set_channel(s_channel, WIFI_SECOND_CHAN_NONE);
+  wifiSetChannel(s_channel);
   if (esp_wifi_80211_tx(WIFI_IF_AP, s_beaconFrame, len, false) == ESP_OK) {
     s_beaconsSent++;
   }
@@ -9000,7 +9000,7 @@ static void applySoftAp(const char* ssid, uint8_t channel) {
   WiFi.mode(WIFI_AP);
   WiFi.softAP(s_apSsid, nullptr, s_channel);
   delay(40);
-  esp_wifi_set_channel(s_channel, WIFI_SECOND_CHAN_NONE);
+  wifiSetChannel(s_channel);
 
   // Keep sniffing while AP is up.
   wifi_promiscuous_filter_t filt = {};
@@ -9058,7 +9058,7 @@ static void hopIfNeeded() {
   if (s_channel > 13) {
     s_channel = 1;
   }
-  esp_wifi_set_channel(s_channel, WIFI_SECOND_CHAN_NONE);
+  wifiSetChannel(s_channel);
   // Channel is not shown in the header — avoid dirtying UI on every hop.
 }
 
@@ -9300,7 +9300,7 @@ static void startKarma() {
   wifi_promiscuous_filter_t filt = {};
   filt.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT;
   esp_wifi_set_promiscuous_filter(&filt);
-  esp_wifi_set_channel(s_channel, WIFI_SECOND_CHAN_NONE);
+  wifiSetChannel(s_channel);
   esp_wifi_set_promiscuous_rx_cb(snifferCallback);
   esp_wifi_set_promiscuous(true);
 

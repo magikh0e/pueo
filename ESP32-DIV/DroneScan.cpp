@@ -344,7 +344,7 @@ void IRAM_ATTR onPacket(void* buf, wifi_promiscuous_pkt_type_t type) {
 void hopChannel() {
   s_chan++;
   if (s_chan > kChanLast) s_chan = kChanFirst;
-  esp_wifi_set_channel(s_chan, WIFI_SECOND_CHAN_NONE);
+  wifiSetChannel(s_chan);
 }
 
 /* ── BLE ─────────────────────────────────────────────────────────────────── */
@@ -537,7 +537,7 @@ void setup() {
   }
   esp_wifi_set_promiscuous_rx_cb(&onPacket);
   esp_wifi_set_promiscuous(true);
-  esp_wifi_set_channel(s_chan, WIFI_SECOND_CHAN_NONE);
+  wifiSetChannel(s_chan);
 
   if (ensureBleStackReady()) {
     s_scan = BLEDevice::getScan();

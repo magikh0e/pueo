@@ -127,7 +127,7 @@ void startListening(uint8_t channel) {
   esp_wifi_set_promiscuous_filter(&filt);
 
   esp_wifi_set_promiscuous(false);
-  esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
+  wifiSetChannel(channel);
   esp_wifi_set_promiscuous_rx_cb(&onFrame);
   esp_wifi_set_promiscuous(true);
   s_promiscOn = true;

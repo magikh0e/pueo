@@ -67,6 +67,14 @@ static size_t decodeObfTo(char* out, size_t outSize, const uint8_t* in, size_t i
   return n;
 }
 
+esp_err_t wifiSetChannel(uint8_t channel) {
+  esp_err_t err = esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
+  if (err != ESP_OK) {
+    Serial.printf("[wifi] set channel %u failed: %s\n", channel, esp_err_to_name(err));
+  }
+  return err;
+}
+
 void tftPrintObf(const uint8_t* data, size_t len, uint8_t key) {
   char buf[96];
   decodeObfTo(buf, sizeof(buf), data, len, key);

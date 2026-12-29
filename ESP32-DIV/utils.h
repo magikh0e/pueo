@@ -8,6 +8,7 @@
 #include <TFT_eSPI.h>
 #include <WiFi.h>
 #include <XPT2046_Touchscreen.h>
+#include <esp_wifi.h>
 #include "SettingsStore.h"
 #include "Touchscreen.h"
 #include "shared.h"
@@ -23,6 +24,13 @@ extern TFT_eSPI tft;
 void tftPrintObf(const uint8_t* data, size_t len, uint8_t key = k0());
 void tftPrintlnObf(const uint8_t* data, size_t len, uint8_t key = k0());
 void serialPrintObf(const uint8_t* data, size_t len, bool newline = false, uint8_t key = k0());
+
+/* Set the Wi-Fi channel and check the result. esp_wifi_set_channel fails when
+ * the softAP has an associated client, among other cases, and every caller
+ * here ignored the return, so a feature that hops or targets a channel could
+ * silently stay on the wrong one. Logs the channel and the error on failure
+ * and hands the error back so a caller that cares can act on it. */
+esp_err_t wifiSetChannel(uint8_t channel);
 
 void updateStatusBar();
 /** Stop GPS wardriver background task before WiFi/BLE features use the radio. */
